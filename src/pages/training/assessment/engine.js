@@ -3,6 +3,7 @@ import {
   SKILLS, BEHAVIOURS, SKILL_RESOURCES, DIRECTIONS, TARGET_LEVELS, LEVEL_NAMES, TOTAL_Q, PROGRAMS,
 } from './data.js'
 import * as scoring from './scoring.js'
+import { buildReportMarkdown, buildSharePayload, completionEmail } from './report.js'
 import { publishResults } from './results/store.js'
 import { resizeRadar } from './results/RadarCard.jsx'
 
@@ -44,26 +45,22 @@ function loadState() {
 }
 
 // ── SHAREABLE RESULTS LINK ──────────────────────────────────────
-// A finished report is saved to a small free Google Apps Script + Sheet
-// store (see REPORT_STORE_URL) and the link just carries the short code it
-// hands back, not the report itself — so the link stays a few dozen
-// characters no matter how much someone writes in their notes.
-// Email is left out of what's saved: it's never shown in the report itself.
-// Notes are left out too: they're free text that shaped this person's own
-// coaching-advice matching (still on their downloaded PDF) — keeping them
-// out of the shared store means a stranger's personal answers are never
-// sitting behind a link someone else could open.
+// A finished report is saved as a Markdown file in Winnie's private Drive folder by a small
+// Google Apps Script (source and deploy steps: tools/assessment-store). The link just carries
+// the short code it hands back, so it stays a few dozen characters.
+// The file holds everything, including the email and notes. A share link never returns those two:
+// the script only hands back the answers in buildSharePayload.
 const REPORT_STORE_URL = 'https://script.google.com/macros/s/AKfycbw3o9agEjhiv0UXX0mAZ_VyCuTwz6D45uN_GtN7ERP0Ti4uTR9r9gP7q0cdHoq1sjlg/exec';
 
 async function saveReportState(s) {
-  const payload = {
-    name: s.name, experience: s.experience, target: s.target,
-    skills: s.skills, behaviours: s.behaviours,
-    directions: s.directions, deprioritised: s.deprioritised,
-    completedAt: s.completedAt
-  };
   try {
-    const res = await fetch(REPORT_STORE_URL, { method: 'POST', body: JSON.stringify(payload) });
+    const body = JSON.stringify({ share: buildSharePayload(s), report: buildReportMarkdown(s) });
+    const res = await fetch(REPORT_STORE_URL, {
+      method: 'POST',
+      body,
+      signal: AbortSignal.timeout(20000),
+      keepalive: body.length < 20000 // finish saving if the tab closes; browsers refuse this over 64 KB
+    });
     const out = await res.json();
     return out.code || null;
   } catch (e) {
@@ -423,13 +420,8 @@ async function finishNewReport() {
     state.shareCode = code;
     history.replaceState(null, '', location.pathname + '?r=' + code);
   }
-  const dirNames = (state.directions||[]).map(id => (DIRECTIONS.find(d => d.id === id)||{}).name).filter(Boolean).join(', ');
-  trackEvent('Self-assessment completed', {
-    archetype: getArchetype().name,
-    readiness_score: getReadinessScore() + '%',
-    directions: dirNames,
-    results_link: code ? (location.origin + location.pathname + '?r=' + code) : '(link unavailable — report store failed)'
-  });
+  const { subject, fields } = completionEmail(state, code && location.origin + location.pathname + '?r=' + code);
+  trackEvent(subject, fields);
 }
 
 // ── RESULTS ──────────────────────────────────────────────────────

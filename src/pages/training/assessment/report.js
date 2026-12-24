@@ -65,3 +65,22 @@ export function buildReportMarkdown(state) {
     `## Notes\n\n${notes.length ? notes.join('\n\n') : 'No notes'}`,
   ].join('\n\n') + '\n'
 }
+
+// Browsers drop a keepalive request over 64 KB. Vietnamese letters take up to 3 bytes each.
+const EMAIL_REPORT_LIMIT = 15000
+
+// The "completed" email. Without a link the report was not saved, so the email carries it instead.
+export function completionEmail(state, link) {
+  const fields = {
+    archetype: getArchetype(state).name,
+    readiness_score: `${getReadinessScore(state)}%`,
+    directions: namesOf(state.directions, DIRECTIONS).join(', '),
+    results_link: link || '(link unavailable: report store failed)',
+  }
+  if (link) return { subject: 'Self-assessment completed', fields }
+  const md = buildReportMarkdown(state)
+  fields.report_md = md.length > EMAIL_REPORT_LIMIT
+    ? `${md.slice(0, EMAIL_REPORT_LIMIT)}\n\n[Report cut here: too long for email]`
+    : md
+  return { subject: 'Self-assessment completed (REPORT NOT SAVED)', fields }
+}

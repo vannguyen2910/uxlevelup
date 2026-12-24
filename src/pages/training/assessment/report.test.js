@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { SKILLS, BEHAVIOURS } from './data.js'
-import { buildReportMarkdown, buildSharePayload } from './report.js'
+import { buildReportMarkdown, buildSharePayload, completionEmail } from './report.js'
 
-export const sample = (over = {}) => ({
+const sample = (over = {}) => ({
   name: 'Lê Thử Nghiệm', email: 'someone@example.com', experience: '3–5 years', target: 'Senior',
   skills: Object.fromEntries(SKILLS.map((s) => [s.id, 2])),
   behaviours: Object.fromEntries(BEHAVIOURS.map((b) => [b.id, 'practising'])),
@@ -37,4 +37,24 @@ test('missing answers read as plain words', () => {
 test('share payload leaves out email and notes', () => {
   const keys = Object.keys(buildSharePayload(sample({ notes: { writing: 'secret' } }))).sort()
   assert.deepEqual(keys, ['behaviours', 'completedAt', 'deprioritised', 'directions', 'experience', 'name', 'skills', 'target'])
+})
+
+test('saved: normal email without the report', () => {
+  const { subject, fields } = completionEmail(sample(), 'https://x.test/?r=abc12345')
+  assert.equal(subject, 'Self-assessment completed')
+  assert.equal(fields.results_link, 'https://x.test/?r=abc12345')
+  assert.equal(fields.readiness_score, '62%')
+  assert.equal('report_md' in fields, false)
+})
+
+test('not saved: email says so and carries the report', () => {
+  const { subject, fields } = completionEmail(sample(), null)
+  assert.equal(subject, 'Self-assessment completed (REPORT NOT SAVED)')
+  assert.equal(fields.report_md, buildReportMarkdown(sample()))
+})
+
+test('huge Vietnamese notes still fit in a keepalive request', () => {
+  const { fields } = completionEmail(sample({ notes: { writing: 'ệ'.repeat(100000) } }), null)
+  assert.ok(Buffer.byteLength(fields.report_md) < 60000)
+  assert.ok(fields.report_md.endsWith('[Report cut here: too long for email]'))
 })
