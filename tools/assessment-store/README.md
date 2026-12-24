@@ -20,3 +20,9 @@ Deleting the project or its deployment stops reports from being saved. When that
 "Self-assessment completed" email says REPORT NOT SAVED and contains the report.
 
 The last line of each file (`<!-- share:...`) feeds the share link. Deleting the file or that line breaks its link.
+
+## Daily check
+
+`.github/workflows/check-report-store.yml` runs `check.sh` every morning. It reads back a permanent sample
+report (`_KHÔNG XOÁ - file mẫu để kiểm tra hằng ngày.md` in the reports folder), and GitHub emails the owner if that fails.
+Never delete that file. GitHub pauses the schedule after 60 days without repo activity: turn it back on in the Actions tab.

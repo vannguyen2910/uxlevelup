@@ -1,0 +1,25 @@
+name: Check assessment report store
+
+# GitHub emails Winnie when this fails. It also pauses schedules after 60 days without repo activity.
+on:
+  schedule:
+    - cron: "17 1 * * *" # 08:17 in Vietnam
+  workflow_dispatch:
+    inputs:
+      code:
+        description: "Report code to read (use a wrong one to test the failure email)"
+        default: "472db439"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the sample report back
+        env:
+          CODE: ${{ inputs.code || '472db439' }}
+        run: tools/assessment-store/check.sh "$CODE"
