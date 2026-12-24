@@ -50,7 +50,7 @@ function loadState() {
 // the short code it hands back, so it stays a few dozen characters.
 // The file holds everything, including the email and notes. A share link never returns those two:
 // the script only hands back the answers in buildSharePayload.
-const REPORT_STORE_URL = 'https://script.google.com/macros/s/AKfycbw3o9agEjhiv0UXX0mAZ_VyCuTwz6D45uN_GtN7ERP0Ti4uTR9r9gP7q0cdHoq1sjlg/exec';
+const REPORT_STORE_URL = 'https://script.google.com/macros/s/AKfycbzab2saPAdmXIqy5NCj4hNhvoCt-usaeegsBKu3yNl5qBD-UB4RWcT2aHCsEgZztlolCg/exec';
 
 async function saveReportState(s) {
   try {
