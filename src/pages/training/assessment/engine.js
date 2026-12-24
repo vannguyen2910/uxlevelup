@@ -3,7 +3,7 @@ import {
   SKILLS, BEHAVIOURS, SKILL_RESOURCES, DIRECTIONS, TARGET_LEVELS, LEVEL_NAMES, TOTAL_Q, PROGRAMS,
 } from './data.js'
 import * as scoring from './scoring.js'
-import { buildReportMarkdown, buildSharePayload, completionEmail } from './report.js'
+import { buildReportMarkdown, buildSharePayload, saveThenEmail } from './report.js'
 import { publishResults } from './results/store.js'
 import { resizeRadar } from './results/RadarCard.jsx'
 
@@ -59,7 +59,7 @@ async function saveReportState(s) {
       method: 'POST',
       body,
       signal: AbortSignal.timeout(20000),
-      keepalive: body.length < 20000 // finish saving if the tab closes; browsers refuse this over 64 KB
+      keepalive: new Blob([body]).size <= 20000 // finish saving if the tab closes; browsers refuse this over 64 KB
     });
     const out = await res.json();
     return out.code || null;
@@ -110,11 +110,16 @@ async function openShareModal() {
   const label = document.getElementById('shareCopyLabel');
   label.textContent = 'Copy';
   document.getElementById('shareDialog').classList.add('open');
-  document.getElementById('shareLinkInput').value = pendingSave ? 'Preparing your link…' : location.href;
+  const input = document.getElementById('shareLinkInput');
+  const copyBtn = document.getElementById('shareCopyBtn');
   if (pendingSave) {
+    input.value = 'Preparing your link…';
+    copyBtn.disabled = true;
     await pendingSave;
-    document.getElementById('shareLinkInput').value = location.href;
   }
+  // No code means the save failed, so the address bar has no report behind it.
+  input.value = state.shareCode ? location.href : 'No link available. Please download the PDF.';
+  copyBtn.disabled = !state.shareCode;
 }
 
 function copyShareLink() {
@@ -182,6 +187,9 @@ function startAssessment() {
   state.email = email;
   state.experience = exp;
   state.target = tgt;
+  // A retake is a new report: never reuse the last one's link or date.
+  delete state.shareCode;
+  delete state.completedAt;
   saveState();
   trackEvent('New self-assessment started', {});
   questionIndex = 0;
@@ -415,13 +423,16 @@ function submitDirection() {
 // Only called for a fresh completion — never from init()'s revisit path,
 // otherwise reopening a shared link would save a duplicate copy every time.
 async function finishNewReport() {
-  const code = await saveReportState(state);
+  const code = await saveThenEmail(state, {
+    save: saveReportState,
+    linkTo: c => location.origin + location.pathname + '?r=' + c,
+    email: trackEvent,
+    page: window
+  });
   if (code) {
     state.shareCode = code;
     history.replaceState(null, '', location.pathname + '?r=' + code);
   }
-  const { subject, fields } = completionEmail(state, code && location.origin + location.pathname + '?r=' + code);
-  trackEvent(subject, fields);
 }
 
 // ── RESULTS ──────────────────────────────────────────────────────

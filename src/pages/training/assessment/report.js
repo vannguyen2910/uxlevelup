@@ -66,8 +66,17 @@ export function buildReportMarkdown(state) {
   ].join('\n\n') + '\n'
 }
 
-// Browsers drop a keepalive request over 64 KB. Vietnamese letters take up to 3 bytes each.
-const EMAIL_REPORT_LIMIT = 15000
+// Browsers refuse keepalive requests that total over 64 KB, and the save may still be in flight
+// (engine.js lets it use up to 20,000 bytes).
+const EMAIL_REPORT_BYTES = 40000
+
+function cutForEmail(md) {
+  const bytes = new TextEncoder().encode(md)
+  if (bytes.length <= EMAIL_REPORT_BYTES) return md
+  // stream: true drops a letter that was cut in half
+  const kept = new TextDecoder().decode(bytes.subarray(0, EMAIL_REPORT_BYTES), { stream: true })
+  return `${kept}\n\n[Report cut here: too long for email]`
+}
 
 // The "completed" email. Without a link the report was not saved, so the email carries it instead.
 export function completionEmail(state, link) {
@@ -78,9 +87,24 @@ export function completionEmail(state, link) {
     results_link: link || '(link unavailable: report store failed)',
   }
   if (link) return { subject: 'Self-assessment completed', fields }
-  const md = buildReportMarkdown(state)
-  fields.report_md = md.length > EMAIL_REPORT_LIMIT
-    ? `${md.slice(0, EMAIL_REPORT_LIMIT)}\n\n[Report cut here: too long for email]`
-    : md
+  fields.report_md = cutForEmail(buildReportMarkdown(state))
   return { subject: 'Self-assessment completed (REPORT NOT SAVED)', fields }
+}
+
+// Saves the report, then sends one email. If the page closes first, the email goes out at once
+// with the report inside, since nothing is left running to find out whether the save worked.
+export async function saveThenEmail(state, { save, linkTo, email, page }) {
+  let sent = false
+  const send = (link) => {
+    if (sent) return
+    sent = true
+    const { subject, fields } = completionEmail(state, link)
+    email(subject, fields)
+  }
+  const onLeave = () => send(null)
+  page.addEventListener('pagehide', onLeave)
+  const code = await save(state)
+  page.removeEventListener('pagehide', onLeave)
+  send(code && linkTo(code))
+  return code
 }
